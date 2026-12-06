@@ -1206,6 +1206,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--root', required=True, type=Path, help='arm directory containing store.json (+ policy.json, summaries.json, anchors.json)')
     parser.add_argument('--cache-dir', default=os.environ.get('DG_CACHE_DIR'), help='optional directory for byte-identical result reuse; never inside the arm')
+    parser.add_argument('--fail-unavailable', action='store_true', help='exit 1 when the top-level answer status is unavailable (no_results still exits 0)')
     sub = parser.add_subparsers(dest='command', required=True)
     search = sub.add_parser('search', help='bounded lexical candidate cards (legacy)')
     search.add_argument('query')
@@ -1261,12 +1262,16 @@ def main(argv=None):
     store = read_store(args.root)
     if 'error' in store:
         emit({'status': 'unavailable', 'reason': store['error']})
+        if args.fail_unavailable:
+            sys.exit(1)
         return
     by_id = {r['id']: r for r in store['records']}
     summaries = read_summaries(args.root, by_id)
     cache_dir = args.cache_dir
     if cache_dir and Path(cache_dir).resolve().is_relative_to(args.root.resolve()):
         emit({'status': 'unavailable', 'reason': 'cache dir must be outside the arm directory'})
+        if args.fail_unavailable:
+            sys.exit(1)
         return
     key_material = [store['_sha256'], hashlib.sha256(encoded(summaries)).hexdigest(), encoded(policy(args.root)).decode(), *(argv if argv is not None else sys.argv[1:])]
     cache_path, hit = cache_lookup(cache_dir, hashlib.sha256('\x00'.join(key_material).encode()).hexdigest())
@@ -1440,6 +1445,8 @@ def main(argv=None):
     if committed and args.format == 'text':
         sys.stderr.write(f"asof --commit {committed['commit']}: records {committed['records']} sources {committed['sources']} build.py {committed['build_py_sha256'][:12]}\n")
     if getattr(args, 'commit', None) and result.get('status') != 'ok':
+        sys.exit(1)
+    if args.fail_unavailable and result.get('status') == 'unavailable':
         sys.exit(1)
 if __name__ == '__main__':
     main()

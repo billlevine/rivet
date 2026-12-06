@@ -38,7 +38,55 @@ python3 build.py --records /tmp/dg-work/records.json --sources /tmp/dg-work/sour
 python3 dg.py --root /tmp/dg-work/store context 'image jobs'
 ```
 
-Use `dg_write.py link` for a typed relation. `amend --supersedes ID` appends a replacement decision and relation while retaining the old record. `dg.py current ID` follows that chain. `dg.py show ID --sources` returns the claim, links, and exact source excerpts. `dg.py impact --entry ID` returns recorded dependencies and premises. `dg.py asof` rebuilds dated document clauses. Use `--help` on each command for fields and limits.
+Use `dg_write.py link` for a typed relation. `amend --supersedes ID` appends a replacement decision and relation while retaining the old record. When a replacement reuses an already-taken `--label`, `amend` derives a deterministic suffixed label from the canonical record descriptor and the superseded ID (and refuses, without forcing, if that suffixed identity is also already taken). Pass `--allow-same-title` to force only a `near_duplicate_title` hold via dry-run preview while refusing any other hold. `dg.py current ID` follows that chain. `dg.py show ID --sources` returns the claim, links, and exact source excerpts. `dg.py impact --entry ID` returns recorded dependencies and premises. `dg.py asof` rebuilds dated document clauses. Pass `--fail-unavailable` to `dg.py` to exit non-zero when the top-level `status` is `unavailable` (`no_results` still exits 0). Use `--help` on each command for fields and limits.
+
+### Per-file storage and migration
+
+`dg_write.py` and `build.py` accept `--records` as either a single `records.json` file or a per-file capture directory:
+
+- `schema.json`: the capture schema string as canonical JSON;
+- `records/<id>.json`: one canonical JSON file per stable record ID;
+- `edges/<sha256>.json`: one canonical JSON file per SHA-256 of the edge identity tuple `(from, to, relation, note)` encoded as canonical UTF-8 JSON.
+
+Independent appends touch disjoint files, adding an edge leaves endpoint record files untouched, and per-file writes publish record files before edge files with rollback on failure. Migrate an existing single-file capture in place (or to `--out DIR`) after validation:
+
+```sh
+python3 dg_write.py migrate --records /tmp/dg-work/records.json --sources /tmp/dg-work/sources
+```
+
+Baseline comparison (`dg_write.py check --against REF|PATH|merge-base:<ref>|none`) reads either layout at the pinned commit via `git cat-file --batch`, distinguishes a genuinely absent graph at an earlier commit from a missing Git blob, and checks dangling endpoints and competing corrections at the pinned commit.
+
+### Pinned captures (frozen sources)
+
+To pin a Git-tracked UTF-8 file by content hash before citing it, freeze a copy into `--sources`:
+
+```sh
+python3 dg_write.py freeze notes/design.md --sources /tmp/dg-work/sources
+```
+
+Frozen copies are named `<stem>-<first-12-hex-of-sha256>.md` and are never edited. `freeze` checks before writing that the path is inside the repository, is a regular tracked file with no symlinks along its path, decodes strictly as UTF-8, holds no merge conflict markers, holds no host paths or email addresses, and matches no `--deny-pattern`. To repair a short citation against an unchanged document, amend with `--supersedes` citing a wider span of the same frozen copy (and `--allow-same-title` if the title is unchanged).
+
+### Validation rules
+
+All readers and writers decode numbered files strictly as UTF-8 bytes without newline translation (a lone carriage return stays on the same line) and stop cleanly on unreadable files or merge conflict markers (`<<<<<<< ` followed by `>>>>>>> ` on start-of-line boundaries; indented or single quoted lines are ignored).
+
+- **Edges must cite lines:** `link` and `check` require explicit `--source` spans on every non-operator edge regardless of relation, checked ahead of short-text rules (pass `--allow-uncited-structural` only for legacy structural inheritance).
+- **Short-claim and short-note checks:** when a current record's `title + claim` or any edge's `note` has fewer than three content words, every content word must appear in the union of its cited lines.
+- **Strict repository gate (`--strict`):** promotes `weak_span_support` and `unsupported_span` to hard failures, forbids `operator_mark` (which baseline comparisons ignore), enforces at most one distinct `supersedes` successor per target record (multiple edges from that same successor remain valid), validates pinned frozen source hashes/citations/privacy (`--pinned-sources`), checks tracked `*.py` files under `--code` for UTF-8 readability, rejects unknown anchors, and prints bounded informational reference maintenance candidates (`--maintenance-limit`, `0` for all).
+
+### Replaying graph writes during rebase
+
+At a stopped rebase commit (`REBASE_HEAD`), resolve the cited documents first, stage them, and replay the stopped commit's graph additions (`REBASE_HEAD^..REBASE_HEAD`) onto `HEAD`:
+
+```sh
+python3 dg_write.py replay LABEL [LABEL ...] --records path/to/graph --sources path/to/sources
+```
+
+`replay` reads either single-file or per-file layouts at `REBASE_HEAD^`, `REBASE_HEAD`, and `HEAD` (including layout-only migration commits), preserves frozen copies (including copies shared with `HEAD`), refuses Git content-conversion attributes and `core.autocrlf`, checks cited spans for newly frozen copies and reused copies that matched the live file at `REBASE_HEAD` (while allowing historical reused copies), detects label collisions and upstream supersession conflicts, orders chained amends topologically, validates the replayed capture against `HEAD`, and stages the resulting per-file entries atomically under `index.lock` after verifying raw staged blob bytes and worktree bytes. After replay, run `dg_write.py check --strict` and your test suite before `git rebase --continue`.
+
+### Checking sources and reading bounded answers
+
+A record is a cited assertion, not proof. Read the cited lines and correction history with `rivet.py context ID --sources` before relying on a claim. For bounded `dg.py context` lookups, `no_results` means these terms matched no record, while a result list missing an expected record may have omitted it to stay within the byte budget: `topics` counts all candidates (including omitted ones) up to at most 12 topics, and `omissions.records` counts omitted records. A minimal `record_too_large` reply (when even the tally exceeds the budget) carries only `status`, `byte_budget`, and `total_candidates` without `topics` or `omissions`. Raise `--budget` or look up by exact ID before concluding no record exists.
 
 Keep a decision claim short. Link separate judgment or evidence records when the reason needs detail; a cited decision alone is also valid. Record a premise with `depends_on_premise` and a fact that would reverse a decision with `would_overturn`. Keep authority explicit on each record: `unspecified` stays unspecified. After capture, review new decisions with no edges and add relations where the source warrants them. The tools do not install capture hooks or watch a repository.
 
@@ -142,6 +190,6 @@ The category reader is derived from a frozen standalone implementation. To compa
 
 ## Candidate scope
 
-Archive replay/merge and archive-specific authority normalization are excluded.
+Archive-specific authority normalization and external archive import are excluded.
 Capture authority stays explicit; similarity to another record does not promote
 its actor or approval. The license placeholder must be resolved before distribution.

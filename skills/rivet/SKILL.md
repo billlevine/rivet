@@ -47,23 +47,37 @@ For historical approval, retain its original target; a replacement does not inhe
 
 Choose depth and categories for the question. Follow omission notices, unresolved
 replacements and evidence limits. If a filter may hide a needed path, widen to profile
-`all` or inspect its endpoints directly. If nearby anchors do not answer the question,
-search the store and maintained documents. Missing anchors or empty results do not
-establish that no constraint exists.
+`all` or inspect its endpoints directly. For bounded `dg.py context` answers, note that
+`topics` counts omitted candidates too (capped at 12 topics) and `omissions.records`
+counts omitted records; a minimal `record_too_large` reply carries only `status`,
+`byte_budget`, and `total_candidates` with no `topics` or `omissions`. Raise `--budget`
+or query by exact ID before concluding no record matches. Read cited lines and
+correction history before acting on a claim; act on the cited evidence, not the title.
+If nearby anchors do not answer the question, search the store and maintained documents.
+Missing anchors or empty results do not establish that no constraint exists.
 
 ## Capture
 
 Record a concise scoped claim with its source, actor, authority and provisional status
-where applicable. Link separate evidence, permission or rationale when it has its own
-meaning or lifecycle. Use only relationships warranted by the evidence.
+where applicable. Cite no more than the passage supports, and attribute authority only
+to verified statements at the scope they were written for. Link separate evidence,
+permission or rationale when it has its own meaning or lifecycle. Use only relationships
+warranted by the evidence, and cite explicit source lines on every edge.
 
-Create the record first with `dg_write.py add`; use the returned accepted ID in a
-`rivet:` comment near the code it constrains. Today the writer requires `--label` and
-derives the ID itself; do not calculate IDs yourself. Automatic allocation without a
-label is not implemented. A successful write is not human approval, and does not mean
-the source comment has been inserted.
+Freeze tracked UTF-8 source documents by content hash with `dg_write.py freeze` so
+citations point at immutable snapshots rather than shifting line numbers. Create the
+record first with `dg_write.py add`; use the returned accepted ID in a `rivet:` comment
+near the code it constrains. Today the writer requires `--label` and derives the ID
+itself; do not calculate IDs yourself. Automatic allocation without a label is not
+implemented. A successful write is not human approval, and does not mean the source
+comment has been inserted.
 
-Use `amend --supersedes ID` for a replacement, preserving the old assertion. Evidence
-and affirmation can be new linked records. Retain a useful original anchor when its
-replacement chain explains the current choice. When moving code, review whether each
-anchor still applies. See ../../README.md for capture fields, validation and store builds.
+Use `amend --supersedes ID` for a replacement (or to repair a short citation against the
+same frozen copy), preserving the old assertion. Reusing a label derives a deterministic
+suffixed identity from the descriptor and superseded ID; use `--allow-same-title` when
+only `near_duplicate_title` is held. Evidence and affirmation can be new linked records.
+Retain a useful original anchor when its replacement chain explains the current choice.
+When moving code, review whether each anchor still applies. During a Git rebase conflict,
+resolve and stage cited documents first, then run `dg_write.py replay` rather than
+hand-editing graph files. See ../../README.md for per-file storage, pinned captures,
+validation, replay and store builds.
